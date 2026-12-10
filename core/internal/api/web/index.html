@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tenfour</title>
+<style>
+  :root { --bg:#0e1014; --panel:#171a21; --line:#262b35; --text:#e6e8ec; --dim:#8a93a3;
+          --low:#5b8def; --normal:#3fb68b; --high:#f0a020; --critical:#ef4444; --accent:#f5c542; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:16px; padding:12px 20px; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:18px; letter-spacing:.5px; }
+  header h1 b { color:var(--accent); }
+  #who { color:var(--dim); font-size:13px; }
+  #status { margin-left:auto; font-size:13px; color:var(--dim); }
+  nav { display:flex; gap:4px; padding:8px 20px; border-bottom:1px solid var(--line); }
+  nav button { background:none; border:0; color:var(--dim); padding:6px 12px; border-radius:6px; cursor:pointer; font:inherit; }
+  nav button.on { background:var(--panel); color:var(--text); }
+  main { padding:20px; max-width:1100px; margin:0 auto; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:12px; }
+  .alert { border-left:4px solid var(--normal); cursor:pointer; }
+  .alert.sel { outline:1px solid var(--accent); }
+  .alert.p-low { border-left-color:var(--low); } .alert.p-high { border-left-color:var(--high); }
+  .alert.p-critical { border-left-color:var(--critical); }
+  .alert.unread.p-critical { animation:pulse 1.2s infinite; }
+  @keyframes pulse { 50% { background:#3a1517; } }
+  .row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .title { font-weight:600; font-size:15px; }
+  .meta { color:var(--dim); font-size:12px; }
+  .msg { margin:6px 0 8px; white-space:pre-wrap; }
+  .pill { font-size:11px; padding:2px 8px; border-radius:99px; background:#222733; color:var(--dim); }
+  .pill.p-critical { background:var(--critical); color:#fff; } .pill.p-high { background:var(--high); color:#111; }
+  .lv { display:inline-flex; align-items:center; gap:6px; font-size:12px; margin-right:10px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#3a404d; display:inline-block; }
+  .l-received { background:#5b8def; } .l-shown { background:#a78bfa; } .l-read { background:#3fb68b; } .l-10-4 { background:var(--accent); }
+  button.act { background:#232835; color:var(--text); border:1px solid var(--line); border-radius:7px; padding:6px 12px; cursor:pointer; font:inherit; }
+  button.act:hover { border-color:var(--dim); }
+  button.big { background:var(--accent); color:#111; border:0; font-weight:700; }
+  label { display:block; color:var(--dim); font-size:12px; margin:10px 0 4px; }
+  input, textarea, select { width:100%; background:#0f1217; color:var(--text); border:1px solid var(--line); border-radius:7px; padding:8px 10px; font:inherit; }
+  textarea { min-height:80px; }
+  .checks label { display:inline-flex; gap:6px; align-items:center; margin-right:14px; color:var(--text); font-size:14px; }
+  .checks input { width:auto; }
+  #map { width:100%; height:520px; background:var(--panel); border:1px solid var(--line); border-radius:10px; }
+  .legend { display:flex; gap:16px; flex-wrap:wrap; color:var(--dim); font-size:12px; margin:8px 0 14px; }
+  code.invite { display:block; word-break:break-all; background:#0f1217; padding:10px; border-radius:7px; font-size:12px; margin-top:8px; }
+  .event { display:flex; justify-content:space-between; gap:12px; color:var(--dim); font-size:12px; margin:4px 2px 12px; padding:6px 0; border-top:1px dashed var(--line); }
+  .empty { color:var(--dim); text-align:center; padding:40px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1><b>10-4</b> tenfour</h1>
+  <span id="who"></span>
+  <span id="status"></span>
+</header>
+<nav>
+  <button data-tab="alerts" class="on">Alerts</button>
+  <button data-tab="send">Send</button>
+  <button data-tab="map">Network</button>
+  <button data-tab="people">People</button>
+</nav>
+<main>
+  <section id="tab-alerts"></section>
+
+  <section id="tab-send" class="hidden">
+    <div class="card">
+      <label>Title</label><input id="s-title" maxlength="120" placeholder="What's happening">
+      <label>Message</label><textarea id="s-msg" maxlength="4000"></textarea>
+      <label>Priority</label>
+      <select id="s-pri">
+        <option value="low">Low — silent</option>
+        <option value="normal" selected>Normal — notification + sound</option>
+        <option value="high">High — loud, opens on screen, repeats</option>
+        <option value="critical">Critical — keeps going until read</option>
+      </select>
+      <label>Send to (none checked = everyone)</label>
+      <div id="s-to" class="checks"></div>
+      <div class="checks" style="margin-top:10px">
+        <label><input type="checkbox" id="s-strict"> Strict: only devices of these accounts may even carry it</label>
+      </div>
+      <div style="margin-top:14px"><button class="act big" id="s-go">Send alert</button> <span id="s-res" class="meta"></span></div>
+    </div>
+  </section>
+
+  <section id="tab-map" class="hidden">
+    <div class="legend">
+      <span>Click an alert in the Alerts tab, then come here to see who has it.</span>
+      <span class="lv"><span class="dot"></span>no copy</span>
+      <span class="lv"><span class="dot l-received"></span>received</span>
+      <span class="lv"><span class="dot l-shown"></span>shown</span>
+      <span class="lv"><span class="dot l-read"></span>read</span>
+      <span class="lv"><span class="dot l-10-4"></span>10-4</span>
+      <span>— solid line = same network, dashed = internet</span>
+    </div>
+    <div id="map-title" class="meta" style="margin-bottom:8px"></div>
+    <svg id="map"></svg>
+  </section>
+
+  <section id="tab-people" class="hidden"></section>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') n.className = v; else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null) n.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return n;
+}
+const api = (p, body) => fetch(p, body ? { method: 'POST', headers: { 'content-type': 'application/json', 'x-tenfour': '1' }, body: JSON.stringify(body) } : {})
+  .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; });
+const ago = (t) => { if (!t) return 'never'; const s = Math.round((Date.now() - t) / 1000); return s < 60 ? s + 's ago' : s < 3600 ? Math.round(s / 60) + 'm ago' : s < 86400 ? Math.round(s / 3600) + 'h ago' : Math.round(s / 86400) + 'd ago'; };
+
+let S = null, tab = 'alerts', selected = (location.hash.match(/alert=([\w-]+)/) || [])[1] || null;
+
+document.querySelectorAll('nav button').forEach((b) => b.onclick = () => show(b.dataset.tab));
+function show(t) {
+  tab = t;
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  for (const s of ['alerts', 'send', 'map', 'people']) $('#tab-' + s).classList.toggle('hidden', s !== t);
+  render();
+}
+
+async function load() {
+  try { S = await api('/api/state'); $('#status').textContent = `linked to ${S.linked.length} device${S.linked.length === 1 ? '' : 's'}`; }
+  catch { $('#status').textContent = 'node not responding'; return; }
+  $('#who').textContent = `${S.me.accountName} · ${S.me.deviceName}${S.me.member ? '' : ' · waiting to sync membership'}`;
+  render();
+}
+
+function render() {
+  if (!S) return;
+  if (tab === 'alerts') renderAlerts();
+  if (tab === 'send') renderSend();
+  if (tab === 'map') renderMap();
+  if (tab === 'people') renderPeople();
+}
+
+function receiptRow(a) {
+  return el('div', {}, a.receipts.map((r) =>
+    el('span', { class: 'lv', title: r.account }, el('span', { class: 'dot l-' + r.level }), `${r.deviceName} (${r.account}): ${r.level}`)));
+}
+
+function renderAlerts() {
+  const box = $('#tab-alerts'); box.replaceChildren();
+  if (!S.alerts.length) box.append(el('div', { class: 'empty' }, 'No alerts yet.'));
+  const items = [...S.alerts.map((a) => ({ ts: a.ts, a })), ...S.events.map((ev) => ({ ts: ev.ts, ev }))].sort((x, y) => y.ts - x.ts);
+  for (const { a, ev } of items) {
+    if (ev) { box.append(eventRow(ev)); continue; }
+    const unread = !a.mine && ['none', 'received', 'shown'].includes(a.myLevel);
+    const card = el('div', { class: `card alert p-${a.priority}${unread ? ' unread' : ''}${a.id === selected ? ' sel' : ''}`, onclick: () => select(a) },
+      el('div', { class: 'row' },
+        el('span', { class: 'pill p-' + a.priority }, a.priority),
+        el('span', { class: 'title' }, a.title),
+        el('span', { class: 'meta' }, `${a.mine ? 'you' : a.from.account + ' · ' + a.from.deviceName} · ${ago(a.ts)}` +
+          (a.to ? ` · to ${a.to.join(', ')}` : ' · to everyone') + (a.strict ? ' · strict' : ''))),
+      a.message ? el('div', { class: 'msg' }, a.message) : null,
+      receiptRow(a),
+      a.mine ? null : el('div', { class: 'row', style: 'margin-top:8px' },
+        a.myLevel === '10-4' ? el('span', { class: 'meta' }, 'You sent 10-4') :
+        el('button', { class: 'act big', onclick: (ev) => { ev.stopPropagation(); api('/api/receipt', { id: a.id, level: '10-4' }).then(load); } }, '10-4 (got it, on it)')));
+    box.append(card);
+  }
+}
+
+function eventRow(ev) {
+  const text = {
+    'created': `${ev.account} started this network (${ev.deviceName})`,
+    'account-joined': `${ev.account} joined (${ev.deviceName}) — alerts below this line were never sent to them`,
+    'device-added': `${ev.account} added device ${ev.deviceName} — it didn't get alerts below this line`,
+    'device-removed': `${ev.account}'s device ${ev.deviceName} was removed by ${ev.by} — it gets nothing after this`,
+  }[ev.kind];
+  return el('div', { class: 'event' }, el('span', {}, text), el('span', { class: 'meta' }, ago(ev.ts)));
+}
+
+function select(a) {
+  selected = a.id;
+  history.replaceState(null, '', '#alert=' + a.id);
+  if (!a.mine && ['none', 'received', 'shown'].includes(a.myLevel)) api('/api/receipt', { id: a.id, level: 'read' }).then(load);
+  render();
+}
+
+function renderSend() {
+  const to = $('#s-to');
+  if (to.dataset.n !== String(S.accounts.length)) {
+    to.dataset.n = S.accounts.length; to.replaceChildren();
+    for (const a of S.accounts) to.append(el('label', {}, el('input', { type: 'checkbox', value: a.id }), a.name));
+  }
+}
+$('#s-go').onclick = async () => {
+  const to = [...document.querySelectorAll('#s-to input:checked')].map((i) => i.value);
+  try {
+    await api('/api/send', { title: $('#s-title').value, message: $('#s-msg').value, priority: $('#s-pri').value, to, strict: $('#s-strict').checked });
+    $('#s-res').textContent = 'Sent. It will spread to every device it can reach.';
+    $('#s-title').value = ''; $('#s-msg').value = '';
+    load();
+  } catch (e) { $('#s-res').textContent = 'Error: ' + e.message; }
+};
+
+function renderPeople() {
+  const box = $('#tab-people'); box.replaceChildren();
+  for (const a of S.accounts) {
+    box.append(el('div', { class: 'card' },
+      el('div', { class: 'row' }, el('span', { class: 'title' }, a.name), el('span', { class: 'pill' }, a.role)),
+      a.devices.filter(Boolean).map((d) => el('div', { class: 'row', style: 'margin-top:6px' },
+        el('span', { class: 'dot', style: `background:${d.revoked ? '#555' : d.online ? '#3fb68b' : '#ef4444'}` }),
+        `${d.name}${d.me ? ' (this device)' : ''}`,
+        el('span', { class: 'meta' }, d.revoked ? 'removed' : d.online ? 'online' : 'last seen ' + ago(d.lastSeen)),
+        !d.me && !d.revoked && (a.id === S.me.account || S.me.admin)
+          ? el('button', { class: 'act', onclick: () => confirm(`Remove ${d.name}? It will stop receiving alerts.`) && api('/api/revoke', { device: d.id }).then(load) }, 'Remove') : null))));
+  }
+  const out = el('div');
+  box.append(el('div', { class: 'card' },
+    el('div', { class: 'title' }, 'Add a device or person'),
+    el('div', { class: 'meta' }, 'Make a code, then on the new device run: tenfour join <code>. It only needs to reach one device; the rest learn about it as they sync.'),
+    el('div', { class: 'row', style: 'margin-top:10px' },
+      el('button', { class: 'act', onclick: () => api('/api/invite', { kind: 'device' }).then((r) => out.replaceChildren(el('code', { class: 'invite' }, r.code))) }, 'Invite another device of mine'),
+      S.me.admin ? el('button', { class: 'act', onclick: () => { const n = prompt('Name for the new account?'); if (n) api('/api/invite', { kind: 'account', accountName: n }).then((r) => out.replaceChildren(el('code', { class: 'invite' }, r.code))); } }, 'Invite a new account') : null),
+    out));
+}
+
+// --- network map: small force-directed layout, positions kept between renders ---
+const pos = new Map();
+function renderMap() {
+  const svg = $('#map'); const W = svg.clientWidth || 900, H = svg.clientHeight || 520;
+  const alert = S.alerts.find((a) => a.id === selected);
+  $('#map-title').textContent = alert ? `Showing: "${alert.title}"` : 'No alert selected — showing links only.';
+  const levelOf = (id) => alert ? (alert.from.device === id ? 'sender' : (alert.receipts.find((r) => r.device === id) || {}).level || 'none') : null;
+  const nodes = S.graph.nodes.filter((n) => !n.revoked);
+  const accts = [...new Set(nodes.map((n) => n.account))];
+  for (const n of nodes) if (!pos.has(n.id)) pos.set(n.id, { x: W / 2 + (Math.random() - .5) * 300, y: H / 2 + (Math.random() - .5) * 200 });
+  const links = S.graph.links.filter((l) => pos.has(l.a) && pos.has(l.b));
+  for (let it = 0; it < 200; it++) {
+    for (const a of nodes) for (const b of nodes) if (a !== b) {
+      const p = pos.get(a.id), q = pos.get(b.id); let dx = p.x - q.x, dy = p.y - q.y; const d2 = Math.max(dx * dx + dy * dy, 100);
+      const f = (a.account === b.account ? 4000 : 9000) / d2; p.x += dx * f / 20; p.y += dy * f / 20;
+    }
+    for (const l of links) { const p = pos.get(l.a), q = pos.get(l.b); const dx = q.x - p.x, dy = q.y - p.y; p.x += dx * .02; p.y += dy * .02; q.x -= dx * .02; q.y -= dy * .02; }
+    for (const n of nodes) { const p = pos.get(n.id); p.x += (W / 2 - p.x) * .01; p.y += (H / 2 - p.y) * .01; p.x = Math.min(W - 60, Math.max(60, p.x)); p.y = Math.min(H - 40, Math.max(40, p.y)); }
+  }
+  const NS = 'http://www.w3.org/2000/svg';
+  const s = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; return n; };
+  svg.replaceChildren();
+  for (const l of links) {
+    const p = pos.get(l.a), q = pos.get(l.b);
+    svg.append(s('line', { x1: p.x, y1: p.y, x2: q.x, y2: q.y, stroke: '#4a5263', 'stroke-width': 2, 'stroke-dasharray': l.via === 'lan' ? '' : l.via === 'tailnet' ? '2 4' : '6 5' }));
+  }
+  const palette = ['#5b8def', '#3fb68b', '#f0a020', '#a78bfa', '#ef6b9a', '#4fd1c5'];
+  const lvColor = { none: '#3a404d', received: '#5b8def', shown: '#a78bfa', read: '#3fb68b', '10-4': '#f5c542', sender: '#ffffff' };
+  for (const n of nodes) {
+    const p = pos.get(n.id); const lv = levelOf(n.id);
+    const g = s('g', { opacity: n.online ? 1 : .45 });
+    g.append(s('circle', { cx: p.x, cy: p.y, r: n.me ? 16 : 13, fill: lv ? lvColor[lv] : palette[accts.indexOf(n.account) % palette.length], stroke: palette[accts.indexOf(n.account) % palette.length], 'stroke-width': 3 }));
+    g.append(s('text', { x: p.x, y: p.y + 30, fill: '#e6e8ec', 'font-size': 12, 'text-anchor': 'middle' }, n.name + (n.me ? ' (me)' : '')));
+    g.append(s('text', { x: p.x, y: p.y + 44, fill: '#8a93a3', 'font-size': 11, 'text-anchor': 'middle' }, n.account + (lv ? ' · ' + lv : '') + (n.online ? '' : ' · offline')));
+    svg.append(g);
+  }
+}
+window.addEventListener('resize', () => tab === 'map' && renderMap());
+
+const es = new EventSource('/api/events');
+es.onmessage = () => load();
+setInterval(load, 15000);
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "name": "tenfour",
+  "version": "0.1.0",
+  "description": "Offline-first, end-to-end encrypted, device-to-device alert mesh with no central server",
+  "type": "module",
+  "bin": { "tenfour": "bin/tenfour.js" },
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "license": "MIT",
+  "private": true
+}

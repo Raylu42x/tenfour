@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>tenfour</title>
+<style>
+  :root { color-scheme: light dark; --red: #d92d20; --ink: #111; --muted: #667085; --bg: #f6f6f4; --card: #fff; --line: #e4e4e0; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #f2f2f0; --muted: #9a9a96; --bg: #141414; --card: #1e1e1e; --line: #333; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.4 -apple-system, system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 560px; margin: 0 auto; padding: 20px 16px 60px; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--red); color: #fff; padding: 12px 16px calc(12px + env(safe-area-inset-top) * 0); }
+  header .row { max-width: 560px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
+  header .time { font: 700 28px/1 ui-monospace, Menlo, monospace; }
+  header .left { font-size: 14px; opacity: .9; }
+  #terminate { margin-left: auto; background: #fff; color: var(--red); border: 0; border-radius: 12px; padding: 14px 18px; font: 800 17px system-ui; letter-spacing: .02em; }
+  h1 { font-size: 22px; margin: 8px 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: 14px; color: var(--muted); margin: 12px 0 6px; }
+  input, textarea { width: 100%; font: inherit; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  textarea { min-height: 90px; resize: vertical; }
+  .seg { display: flex; gap: 8px; flex-wrap: wrap; }
+  .seg button { flex: 1; min-width: 90px; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: 600 16px system-ui; }
+  .seg button.on { border-color: var(--ink); outline: 2px solid var(--ink); }
+  .seg button.crit.on { background: var(--red); color: #fff; border-color: var(--red); outline-color: var(--red); }
+  .primary { width: 100%; margin-top: 16px; padding: 16px; border: 0; border-radius: 12px; background: var(--ink); color: var(--bg); font: 700 18px system-ui; }
+  .primary:disabled { opacity: .4; }
+  .err { color: var(--red); font-weight: 600; min-height: 1.4em; margin-top: 10px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .sent { border-top: 1px solid var(--line); padding: 10px 0; }
+  .sent:first-child { border-top: 0; }
+  .dots { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 6px; font-size: 14px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; background: #bbb; }
+  .l1 .dot { background: #2e90fa; } .l2 .dot { background: #9e77ed; } .l3 .dot { background: #12b76a; } .l4 .dot { background: #f79009; }
+  .hide { display: none !important; }
+</style>
+</head>
+<body>
+<header id="bar" class="hide">
+  <div class="row">
+    <div><div class="time" id="time">5:00</div><div class="left" id="left"></div></div>
+    <button id="terminate">TERMINATE SESSION</button>
+  </div>
+</header>
+<main>
+  <section id="locked">
+    <h1>tenfour</h1>
+    <div class="card">
+      <label for="key">Unlock key</label>
+      <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button class="primary" id="unlock">Unlock</button>
+      <div class="err" id="lerr"></div>
+      <p class="muted" id="lnote">Unlocking opens a short session for sending a few alerts. Wrong keys lock this page for a while.</p>
+    </div>
+  </section>
+
+  <section id="open" class="hide">
+    <div class="card">
+      <label for="title">Title</label>
+      <input id="title" maxlength="120" autocomplete="off">
+      <label for="msg">Message</label>
+      <textarea id="msg" maxlength="2000"></textarea>
+      <label>Priority</label>
+      <div class="seg" id="prio">
+        <button data-p="normal">Normal</button>
+        <button data-p="high">High</button>
+        <button data-p="critical" class="crit on">Critical</button>
+      </div>
+      <label>Send to</label>
+      <div class="seg" id="to"></div>
+      <button class="primary" id="send">Send alert</button>
+      <div class="err" id="serr"></div>
+    </div>
+    <div class="card"><div class="muted" style="margin-bottom:6px">Sent this session</div><div id="sent"><div class="muted">Nothing yet.</div></div></div>
+  </section>
+</main>
+<script>
+const base = location.pathname.replace(/\/?$/, '/');
+let token = '', prio = 'critical', to = '', ends = 0, timer = 0, poll = 0;
+const $ = id => document.getElementById(id);
+const api = async (path, body) => {
+  const opt = { headers: { 'X-Session': token } };
+  if (body) { opt.method = 'POST'; opt.headers['X-Tenfour'] = '1'; opt.headers['content-type'] = 'application/json'; opt.body = JSON.stringify(body); }
+  const r = await fetch(base + path, opt);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'failed');
+  return j;
+};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LV = ['no reply', 'received', 'shown', 'read', '10-4'];
+
+function lock(note) {
+  token = ''; clearInterval(timer); clearInterval(poll);
+  $('bar').classList.add('hide'); $('open').classList.add('hide'); $('locked').classList.remove('hide');
+  $('key').value = ''; $('lerr').textContent = note || '';
+}
+function tick() {
+  const s = Math.max(0, Math.round((ends - Date.now()) / 1000));
+  $('time').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  if (s <= 0) lock('Session ended.');
+}
+async function refresh() {
+  if (!token) return;
+  try {
+    const s = await api('status');
+    if (!s.unlocked) return lock('Session ended.');
+    ends = Date.now() + s.seconds * 1000;
+    $('left').textContent = s.left + ' of ' + s.max + ' messages left';
+    $('send').disabled = s.left <= 0;
+    if (!$('to').children.length) {
+      const opts = [['', 'Everyone']].concat(s.accounts.map(a => [a, a]));
+      $('to').innerHTML = opts.map(([v, l]) => `<button data-to="${esc(v)}" class="${v === to ? 'on' : ''}">${esc(l)}</button>`).join('');
+    }
+    $('sent').innerHTML = s.sent.length ? s.sent.slice().reverse().map(a => {
+      const devs = Object.entries(a.devices).sort();
+      const done = devs.filter(([, l]) => l >= 3).length;
+      return `<div class="sent"><b>${esc(a.title)}</b> <span class="muted">${esc(a.priority)} · ${done}/${devs.length} read</span>
+        <div class="dots">${devs.map(([n, l]) => `<span class="l${l}"><span class="dot"></span>${esc(n)}: ${LV[l]}</span>`).join('')}</div></div>`;
+    }).join('') : '<div class="muted">Nothing yet.</div>';
+  } catch (e) {}
+}
+$('unlock').onclick = async () => {
+  $('unlock').disabled = true; $('lerr').textContent = 'Checking…';
+  try {
+    token = (await api('unlock', { key: $('key').value })).token;
+    $('key').value = ''; $('lerr').textContent = '';
+    $('locked').classList.add('hide'); $('open').classList.remove('hide'); $('bar').classList.remove('hide');
+    await refresh(); timer = setInterval(tick, 250); poll = setInterval(refresh, 3000); tick();
+    $('title').focus();
+  } catch (e) { $('lerr').textContent = e.message; token = ''; }
+  $('unlock').disabled = false;
+};
+$('key').onkeydown = e => { if (e.key === 'Enter') $('unlock').click(); };
+$('prio').onclick = e => { const b = e.target.closest('button'); if (!b) return; prio = b.dataset.p; [...$('prio').children].forEach(x => x.classList.toggle('on', x === b)); };
+$('to').onclick = e => { const b = e.target.closest('button'); if (!b) return; to = b.dataset.to; [...$('to').children].forEach(x => x.classList.toggle('on', x === b)); };
+$('send').onclick = async () => {
+  if (!$('title').value.trim()) { $('serr').textContent = 'Add a title.'; return; }
+  $('send').disabled = true; $('serr').textContent = 'Sending…';
+  try {
+    await api('send', { title: $('title').value.trim(), message: $('msg').value.trim(), priority: prio, to: to ? [to] : [] });
+    $('title').value = ''; $('msg').value = ''; $("serr").textContent = "";
+  } catch (e) { $('serr').textContent = e.message; }
+  await refresh();
+};
+$('terminate').onclick = async () => { try { await api('end', {}); } catch (e) {} lock('Session terminated.'); };
+api('status').then(s => { if (s.lockedSeconds) $('lerr').textContent = 'Locked after wrong keys. Try again in ' + Math.ceil(s.lockedSeconds / 60) + ' min.'; else if (!s.member) $('lnote').textContent = 'Not confirmed by the network yet.'; }).catch(() => {});
+</script>
+</body>
+</html>
